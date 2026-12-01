@@ -1,5 +1,6 @@
 import os
 import logging
+from hmac import compare_digest
 from flask import Flask, jsonify, request, render_template
 from openai import OpenAI
 
@@ -151,6 +152,15 @@ def tools_status():
 
 @app.post("/api/chat")
 def chat():
+    # Only a trusted server can forward an owner-authenticated chat request.
+    # With no token configured, the service fails closed.
+    proxy_token = os.environ.get("MAILBOX_CHAT_PROXY_TOKEN")
+    authorization = request.headers.get("Authorization", "")
+    if not proxy_token or not compare_digest(
+        authorization.encode("utf-8"), ("Bearer " + proxy_token).encode("utf-8")
+    ):
+        return jsonify(error="Chat is paused while owner sign-in is being set up."), 403
+
     api_key = os.environ.get("OPENAI_API_KEY")
     if not api_key:
         return jsonify(
