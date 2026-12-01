@@ -145,9 +145,13 @@
     .agent-chat textarea{background:#13263d;color:#fff;border-color:#507499}
     .agent-chat .message{background:#152b43;color:inherit}
     .agent-chat .message.user{background:#24476b}
-    .agent-chat .voice-controls{gap:6px}
-    .agent-chat .voice-controls button{flex:0 1 auto;width:auto;margin-top:0}
-    .agent-chat .auto-read input{width:auto;margin-right:5px}
+    .agent-chat .composer{background:#13263d;border:1px solid #507499;border-radius:16px;padding:8px}
+    .agent-chat .composer textarea{border:0;min-height:58px;resize:vertical}
+    .agent-chat .composer-actions{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+    .agent-chat .composer-actions button{width:44px;height:44px;padding:0;margin:0;border-radius:50%;font-size:1.25rem}
+    .agent-chat .auto-read{display:flex;align-items:center;gap:6px;margin:0 auto 0 4px;font-size:.85rem}
+    .agent-chat .auto-read input{width:auto;margin:0}
+    .agent-chat #voiceInput[aria-pressed="true"]{background:#a9dfff;color:#081423}
     .agent-chat #send{background:#a9dfff;color:#081423;font-weight:700}
     .agent-chat #clear{width:auto;font-size:.85rem}
     .agent-chat #messages:empty{display:none}
@@ -235,6 +239,17 @@
       <div id="messages" role="log" aria-label="Conversation"></div>
       {% endif %}
       <form id="chatForm">
+        {% if agent007_only %}
+        <label for="message">Message Agent 007</label>
+        <div class="composer">
+          <textarea id="message" rows="2" placeholder="Type a message…" required></textarea>
+          <div class="composer-actions">
+            <label class="auto-read"><input id="autoReadReplies" type="checkbox"> Read replies aloud</label>
+            <button id="voiceInput" type="button" aria-label="Start dictation" aria-pressed="false" title="Start dictation">🎙</button>
+            <button id="send" type="submit" aria-label="Send message" title="Send message">↑</button>
+          </div>
+        </div>
+        {% else %}
         <label for="message">Your message</label>
         <textarea id="message"
           placeholder="Write your message here, or use the microphone below..."
@@ -245,11 +260,9 @@
           <button id="readLatest" class="secondary" type="button">🔊 Read Latest Reply</button>
           <button id="stopSpeaking" class="secondary" type="button">🔇 Stop Speaking</button>
         </div>
-        {% if agent007_only %}
-        <label class="auto-read"><input id="autoReadReplies" type="checkbox"> Read replies aloud</label>
-        {% endif %}
         <p class="voice-note">Voice input requires browser microphone permission. Spoken replies use your browser's built-in voice.</p>
         <button id="send" type="submit">Send Message</button>
+        {% endif %}
       </form>
 
       <div id="status" role="status"></div>
@@ -359,6 +372,23 @@
     const stopSpeakingButton = document.getElementById("stopSpeaking");
     const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
     let recognition = null;
+    let listening = false;
+    let dictationFailed = false;
+    const compactVoice = !stopListeningButton;
+
+    function showDictationState(active) {
+      listening = active;
+      if (compactVoice) {
+        const label = active ? "Stop dictation" : "Start dictation";
+        voiceInputButton.setAttribute("aria-label", label);
+        voiceInputButton.setAttribute("aria-pressed", String(active));
+        voiceInputButton.title = label;
+        voiceInputButton.textContent = active ? "■" : "🎙";
+      } else {
+        voiceInputButton.disabled = active;
+        stopListeningButton.disabled = !active;
+      }
+    }
 
     if (SpeechRecognition) {
       recognition = new SpeechRecognition();
@@ -367,8 +397,7 @@
       recognition.continuous = false;
 
       recognition.addEventListener("start", () => {
-        voiceInputButton.disabled = true;
-        stopListeningButton.disabled = false;
+        showDictationState(true);
         statusBox.textContent = "Listening. Speak clearly, then stop or pause.";
       });
       recognition.addEventListener("result", event => {
@@ -379,21 +408,29 @@
         input.value = transcript.trim();
       });
       recognition.addEventListener("error", event => {
-        statusBox.textContent = "Microphone/voice input issue: " + event.error + ". You can type your message instead.";
+        dictationFailed = true;
+        statusBox.textContent = ["not-allowed", "service-not-allowed"].includes(event.error)
+          ? "Microphone access is blocked. Allow it in your browser settings or use keyboard dictation."
+          : "Dictation could not transcribe audio. Try keyboard dictation or type your message.";
       });
       recognition.addEventListener("end", () => {
-        voiceInputButton.disabled = false;
-        stopListeningButton.disabled = true;
-        if (input.value.trim()) statusBox.textContent = "Voice text is ready. Press Send Message when you're ready.";
+        showDictationState(false);
+        if (!dictationFailed) statusBox.textContent = input.value.trim()
+          ? "Dictation ready. Check the text, then send." : "No speech detected.";
       });
       voiceInputButton.addEventListener("click", () => {
+        if (listening) {
+          recognition.stop();
+          return;
+        }
+        dictationFailed = false;
         try { recognition.start(); }
         catch (error) { statusBox.textContent = "Voice input is already starting. Please wait a moment."; }
       });
-      stopListeningButton.addEventListener("click", () => recognition.stop());
+      stopListeningButton?.addEventListener("click", () => recognition.stop());
     } else {
       voiceInputButton.addEventListener("click", () => {
-        statusBox.textContent = "This browser does not support speech recognition. Try Chrome, allow microphone access, or type your message.";
+        statusBox.textContent = "Dictation is unavailable in this browser. Try your keyboard’s microphone or type your message.";
       });
       voiceInputButton.title = "Speech recognition is not supported by this browser";
     }
@@ -417,10 +454,14 @@
       window.speechSynthesis.speak(utterance);
     }
 
-    readLatestButton.addEventListener("click", speakLatestReply);
-    stopSpeakingButton.addEventListener("click", () => {
+    readLatestButton?.addEventListener("click", speakLatestReply);
+    stopSpeakingButton?.addEventListener("click", () => {
       if ("speechSynthesis" in window) window.speechSynthesis.cancel();
       statusBox.textContent = "Spoken reply stopped.";
+    });
+
+    document.getElementById("autoReadReplies")?.addEventListener("change", event => {
+      if (!event.currentTarget.checked && "speechSynthesis" in window) window.speechSynthesis.cancel();
     });
 
     form.addEventListener("submit", async event => {
