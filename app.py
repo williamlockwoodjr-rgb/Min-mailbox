@@ -110,6 +110,11 @@ def home():
     return render_template("index.html")
 
 
+@app.get("/agent-007")
+def agent_007():
+    return render_template("index.html", agent007_only=True)
+
+
 @app.get("/api/health")
 def health():
     return jsonify(

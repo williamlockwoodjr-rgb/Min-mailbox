@@ -4,7 +4,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Mini Mailbox</title>
+  <title>{{ "Agent 007" if agent007_only else "Mini Mailbox" }}</title>
   <style>
     * { box-sizing: border-box; }
 
@@ -136,25 +136,50 @@
       padding: 20px;
       font-size: 14px;
     }
+    .agent-chat{background:#081423;color:#eaf4ff}
+    .agent-chat header{background:#0d2035;color:inherit;text-align:left;padding:16px max(16px,calc((100% - 720px)/2))}
+    .agent-chat header h1{font-size:1.45rem;margin-bottom:3px}
+    .agent-chat header p,.agent-chat .voice-note,.agent-chat footer{color:#b6c9df}
+    .agent-chat main{max-width:752px;margin:0 auto}
+    .agent-chat .panel{background:transparent;box-shadow:none;padding:0}
+    .agent-chat textarea{background:#13263d;color:#fff;border-color:#507499}
+    .agent-chat .message{background:#152b43;color:inherit}
+    .agent-chat .message.user{background:#24476b}
+    .agent-chat .voice-controls{gap:6px}
+    .agent-chat .voice-controls button{flex:0 1 auto;width:auto;margin-top:0}
+    .agent-chat .auto-read input{width:auto;margin-right:5px}
+    .agent-chat #send{background:#a9dfff;color:#081423;font-weight:700}
+    .agent-chat #clear{width:auto;font-size:.85rem}
+    .agent-chat #messages:empty{display:none}
+    .agent-chat #messages{margin:0 0 16px}
+    .agent-chat #status{color:#b6c9df}
+    .agent-chat #messages:focus-visible,.agent-chat :focus-visible{outline:2px solid #a9dfff;outline-offset:3px}
   </style>
 </head>
-<body>
+<body{% if agent007_only %} class="agent-chat"{% endif %}>
   <header>
+    {% if agent007_only %}
+    <h1>Agent 007</h1>
+    <p>Type or speak a message to start a conversation.</p>
+    {% else %}
     <h1>📬 Mini Mailbox</h1>
     <p>A little place for your thoughts, ideas, and conversations.</p>
+    {% endif %}
   </header>
 
   <main>
     <section class="panel">
+      {% if not agent007_only %}
       <label for="mode">Choose your assistant</label>
       <select id="mode">
         <option value="mailbox">Mini Mailbox</option>
         <option value="agent007">Project Agent 007</option>
         <option value="financial">Financial Wizard</option>
       </select>
+      {% endif %}
 
 <!-- Project Agent 007 Workspace -->
-<section id="agentWorkspace" class="panel" style="margin-bottom: 18px;">
+<section id="agentWorkspace" {% if agent007_only %}hidden{% endif %} class="panel" style="margin-bottom: 18px;">
   <h2>🧰 Project Agent 007 Workspace</h2>
   <p>Your shared workspace for research, development, and collaboration.</p>
 
@@ -197,8 +222,8 @@
     </p>
   </div>
 </section>
-      <div id="messages" aria-live="polite"></div>
-<section id="fileCabinet" style="margin:15px 0;padding:15px;border:1px solid #888;border-radius:12px;">
+      {% if not agent007_only %}<div id="messages" aria-live="polite"></div>{% endif %}
+<section id="fileCabinet" {% if agent007_only %}hidden{% endif %} style="margin:15px 0;padding:15px;border:1px solid #888;border-radius:12px;">
   <h3>📁 Agent 007 — File Cabinet</h3>
   <p>Select photos, documents, or text files to review.</p>
   <input id="cabinetFiles" type="file" multiple accept="image/*,.pdf,.txt,.md,.csv,.json,.html,.css,.js,.py">
@@ -206,6 +231,9 @@
   <p style="font-size:12px;">Files are previewed in this browser only. They are not uploaded to the server or sent to the AI yet.</p>
 </section>
       
+      {% if agent007_only %}
+      <div id="messages" role="log" aria-label="Conversation"></div>
+      {% endif %}
       <form id="chatForm">
         <label for="message">Your message</label>
         <textarea id="message"
@@ -217,6 +245,9 @@
           <button id="readLatest" class="secondary" type="button">🔊 Read Latest Reply</button>
           <button id="stopSpeaking" class="secondary" type="button">🔇 Stop Speaking</button>
         </div>
+        {% if agent007_only %}
+        <label class="auto-read"><input id="autoReadReplies" type="checkbox"> Read replies aloud</label>
+        {% endif %}
         <p class="voice-note">Voice input requires browser microphone permission. Spoken replies use your browser's built-in voice.</p>
         <button id="send" type="submit">Send Message</button>
       </form>
@@ -272,7 +303,7 @@
     const sendButton = document.getElementById("send");
     const modeSelect = document.getElementById("mode");
 
-    const STORAGE_KEY = "miniMailboxMessages";
+    const STORAGE_KEY = modeSelect ? "miniMailboxMessages" : "miniMailboxAgent007Messages";
     let messages = [];
 
     try {
@@ -399,7 +430,7 @@
       if (!text) return;
       
 
-const selectedMode = modeSelect.value;
+const selectedMode = modeSelect?.value ?? "agent007";
 const assistantName = selectedMode === "agent007" ? "Agent 007" :
                       selectedMode === "financial" ? "Financial Wizard" :
                       "Mini Mailbox AI";
@@ -443,6 +474,7 @@ content: data.reply || "I received an empty reply."
         saveMessages();
         displayMessages();
         statusBox.textContent = "Reply received.";
+        if (document.getElementById("autoReadReplies")?.checked) speakLatestReply();
       } catch (error) {
         statusBox.textContent =
           "Could not get an AI reply: " + error.message +
