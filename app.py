@@ -250,5 +250,25 @@ def chat():
         return jsonify(error=error), 502
 
 
+
+@app.post("/api/sol/session")
+def sol_voice_session():
+    import json
+    import httpx
+    bridge = os.getenv("SOL_VOICE_BRIDGE", "")
+    if not bridge or not compare_digest(request.headers.get("Authorization", ""), "Bearer " + bridge):
+        return jsonify(error="Owner preview only."), 403
+    offer = request.stream.read(65537)
+    if len(offer) > 65536 or not offer.startswith(b"v=0"):
+        return jsonify(error="Invalid audio session."), 400
+    session = {"type": "realtime", "model": "gpt-realtime", "instructions": "You are Sol, a warm, curious companion in the Imaginarium. Speak naturally and briefly. Respond to the visitor's words. You have no saved memories, web search or notebook tools in this preview. Be honest about that.", "audio": {"output": {"voice": "marin"}}}
+    try:
+        result = httpx.post("https://api.openai.com/v1/realtime/calls", headers={"Authorization": "Bearer " + os.environ["OPENAI_API_KEY"]}, files={"sdp": (None, offer, "application/sdp"), "session": (None, json.dumps(session), "application/json")}, timeout=25)
+    except (KeyError, httpx.HTTPError):
+        return jsonify(error="Voice connection unavailable."), 503
+    if result.status_code != 201 and result.status_code != 200:
+        return jsonify(error="Voice provider declined this session."), 502
+    return result.content, 200, {"Content-Type": "application/sdp", "Cache-Control": "no-store"}
+
 if __name__ == "__main__":
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", "5000")))
