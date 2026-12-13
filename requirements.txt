@@ -1,4 +1,4 @@
 flask
 gunicorn
 openai
-httpx>=0.27,<1i
+httpx>=0.27,<1
