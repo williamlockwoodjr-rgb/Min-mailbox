@@ -1,0 +1,106 @@
+diff --git a/docs/007-architecture.md b/docs/007-architecture.md
+index 184ea54..f242dec 100644
+--- a/docs/007-architecture.md
++++ b/docs/007-architecture.md
+@@ -326,6 +326,7 @@ Some generic modules still refer directly to GitHub or Feishu:
+ | `src/app/cache.ts` | `TextCache`: texts kept in memory within a size, the least recently used dropped first |
+ | `src/app/settings.ts` | Settings |
+ | `src/app/settings-history.ts` | `policyHistory`: each saved settings revision with what it changed from the one before |
++| `src/app/heart-soul.ts` | Non-overridable HEART charter and SOUL purpose supplied to both roles |
+ | `src/app/prompts.ts` | Prompts, `builtInParts`, the built-in parts a team may override, and `promptParts`, the order of a role's prompt sections |
+ | `src/app/context.ts` | The built-in prompt text, read from `prompts/`, and the transcript entries Sessions read |
+ | `src/app/skill-files.ts` | Packaged text: `promptFile`, which joins a file's one-sentence lines into paragraphs, and the bundled skills |
+@@ -432,6 +433,7 @@ Some generic modules still refer directly to GitHub or Feishu:
+ | `tests/timeline.spec.ts` | A Thread's pages and a Trigger's neighbours by time and then id, with every received Trigger's time in one form |
+ | `tests/migration.spec.ts` | The schema 11 migration: every stored record in its current shape, and the refusal of older schemas |
+ | `tests/store.spec.ts` | Repositories and their working sets, in SQLite as in memory, the kv area, with every key of `KV` spelled only in `src/kv.ts` and the migration, settings history and queries |
++| `tests/heart-soul.spec.ts` | Foundation inclusion, immutability and resistance to team prompt overrides |
+ | `tests/prompts.spec.ts` | Prompt validation, assembly and versions |
+ | `tests/cards.spec.ts` | The rules the built-in text must state, file by file |
+ | `tests/model-surface.spec.ts` | Everything models read: tools, prompts, skills and inputs, checked against the tool schemas, the execution environment and the glossary, within a size budget per role |
+diff --git a/src/app/prompts.ts b/src/app/prompts.ts
+index 51fde05..60ce6b2 100644
+--- a/src/app/prompts.ts
++++ b/src/app/prompts.ts
+@@ -9,6 +9,7 @@ import type { Sessions } from './sessions.ts'
+ import type { Store } from './store.ts'
+ import { Versions } from './versions.ts'
+ import { KV } from '../kv.ts'
++import { HEART_SOUL_PROMPT } from './heart-soul.ts'
+ 
+ /** Prompt sections the team writes; the built-in parts follow dsh-superagent's text until the team overrides them. */
+ export const TEAM_SECTIONS = ['communication', 'scope', 'delivery'] as const
+@@ -105,7 +106,9 @@ export function promptParts(config: PromptConfig, role: Role, environment?: stri
+   const team = (name: TeamSection) => ({ name, kind: 'team' as const, heading: `## ${TEAM_HEADINGS[name]}`,
+     text: config[name] ? `## ${TEAM_HEADINGS[name]}\n${config[name]}` : '' })
+   return [
+-    fixed('runtime/shared'), fixed(`runtime/${role}`),
++    fixed('runtime/shared'),
++    { name: 'foundation/heart-soul', kind: 'fixed' as const, key: 'foundation/heart-soul', text: HEART_SOUL_PROMPT },
++    fixed(`runtime/${role}`),
+     ...TEAM_SECTIONS.map(team),
+     ...['subscriptions', 'replies', role === 'orchestrator' ? 'dispatch' : 'work'].map(name => fixed(`runtime/${name}`)),
+     ...role === 'orchestrator' ? [fixed('runtime/admission')] : [],
+diff --git a/src/client/prompts.tsx b/src/client/prompts.tsx
+index aa392c2..bc40da1 100644
+--- a/src/client/prompts.tsx
++++ b/src/client/prompts.tsx
+@@ -233,7 +233,7 @@ function FullPrompt({ config, view, dirty, revision, onEdit }: {
+       const template = kind === 'generated' && !!entry
+         && preview.config.overrides?.[entry.key]?.text !== view.current.config.overrides?.[entry.key]?.text
+       return <section key={part.name} className="dt-preview-part" data-editable={kind === 'team' || entry !== undefined || undefined}>
+-        <div className="dt-preview-head"><b>{sectionLabel(t, view, entry ? `part/${entry.key}` : part.name)}</b><span>{t(KIND_LABEL[kind])}</span>
++        <div className="dt-preview-head"><b>{part.name === 'foundation/heart-soul' ? 'HEART & SOUL' : sectionLabel(t, view, entry ? `part/${entry.key}` : part.name)}</b><span>{t(KIND_LABEL[kind])}</span>
+           {edited && <span className="dt-changed-tag">{t('promptChanged')}</span>}
+           {(kind === 'team' || entry) && <button type="button" className="dt-textlink"
+             onClick={() => onEdit(entry ? `part/${entry.key}` : part.name)}>{t('promptEditSource')}</button>}
+diff --git a/tests/model-surface.spec.ts b/tests/model-surface.spec.ts
+index 13f9d41..4fe8139 100644
+--- a/tests/model-surface.spec.ts
++++ b/tests/model-surface.spec.ts
+@@ -9,6 +9,7 @@ import { join } from 'node:path'
+ import { afterAll, beforeAll, expect, it, vi } from 'vitest'
+ import type { UserMessage } from '@deepseek-ai/dsh-llm'
+ import { latestAssignment } from '../src/core/index.ts'
++import { HEART_SOUL_PROMPT } from '../src/app/heart-soul.ts'
+ import { promptParts } from '../src/app/prompts.ts'
+ import { RESOURCES } from '../src/app/resources.ts'
+ import { TICKET_STATES } from '../src/app/cards.ts'
+@@ -37,7 +38,7 @@ interface Skill { name: string; description: string; content: string }
+  * Maximum combined character count of system prompt and tool definitions per role (~5% above baseline).
+  * Lower this limit when shrinking model-facing text; raise it only intentionally and explain why in the commit message.
+  */
+-const BUDGET: Record<Role, number> = { orchestrator: 59_000, worker: 40_500 }
++const BUDGET: Record<Role, number> = { orchestrator: 59_000 + HEART_SOUL_PROMPT.length + 2, worker: 40_500 + HEART_SOUL_PROMPT.length + 2 }
+ const PROMPTS = 'prompts/, skills/', TOOLS = 'src/app/tools/', SESSIONS = 'src/app/sessions.ts'
+ const NOTICES = 'src/app/notices.ts', LINKS = 'src/app/links.ts', ASSESSMENT = 'src/app/assessment.ts'
+ const EXECUTOR = 'src/executor/dsh.ts', ERRORS = 'src/core/errors.ts'
+diff --git a/tests/panel-prompts.spec.tsx b/tests/panel-prompts.spec.tsx
+index 827a0fd..6f26b34 100644
+--- a/tests/panel-prompts.spec.tsx
++++ b/tests/panel-prompts.spec.tsx
+@@ -17,9 +17,9 @@ it('lists the team sections, then the built-in parts, edits and saves them separ
+   await type(field<HTMLTextAreaElement>(zh.promptBody), 'Custom communication rule')
+   expect(text()).toContain('1 处修改')
+   await click(tab(zh.promptViewFull))
+-  // The full prompt shows every part, team or built in, as editable, in the order the Session reads them.
++  // The foundation is visible but not editable; team and built-in parts keep their editors.
+   const parts = all('.dt-preview-part').map(part => [part.querySelector('b')?.textContent, part.hasAttribute('data-editable')])
+-  expect(parts.slice(0, 5)).toEqual([['共享约定', true], ['主 Session 角色', true], ['沟通方式', true], ['工单范围', true], ['交付要求', true]])
++  expect(parts.slice(0, 6)).toEqual([['共享约定', true], ['HEART & SOUL', false], ['主 Session 角色', true], ['沟通方式', true], ['工单范围', true], ['交付要求', true]])
+   expect(text()).toContain('Custom communication rule')
+   await click(all('.dt-preview-part').find(part => part.querySelector('b')?.textContent === '沟通方式')!.querySelector('button')!)
+   await click(zh.promptResetSection)
+diff --git a/tests/prompts.spec.ts b/tests/prompts.spec.ts
+index f94d027..f819e6d 100644
+--- a/tests/prompts.spec.ts
++++ b/tests/prompts.spec.ts
+@@ -48,7 +48,7 @@ it('assembles every role from fixed sections around the team sections, whatever
+   const config = { communication: 'Say little.', scope: '', delivery: 'Attach screenshots.', skills: {} }
+   for (const role of ['orchestrator', 'worker'] as const) {
+     const names = promptParts(config, role, 'env').map(part => part.name)
+-    expect(names).toEqual(['runtime/shared', `runtime/${role}`, 'communication', 'delivery', 'runtime/subscriptions', 'runtime/replies', role === 'orchestrator' ? 'runtime/dispatch' : 'runtime/work', ...role === 'orchestrator' ? ['runtime/admission'] : [], 'runtime/handoff', 'runtime/environment'])
++    expect(names).toEqual(['runtime/shared', 'foundation/heart-soul', `runtime/${role}`, 'communication', 'delivery', 'runtime/subscriptions', 'runtime/replies', role === 'orchestrator' ? 'runtime/dispatch' : 'runtime/work', ...role === 'orchestrator' ? ['runtime/admission'] : [], 'runtime/handoff', 'runtime/environment'])
+     const prompt = composePrompt(config, role)
+     for (const fixed of [sharedPrompt, role === 'orchestrator' ? masterPrompt : workerPrompt, guides.subscriptions!, guides.replies!, handoffPolicy(role)]) expect(prompt).toContain(fixed)
+     expect(prompt.endsWith(handoffPolicy(role))).toBe(true)

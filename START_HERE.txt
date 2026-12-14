@@ -1,0 +1,7 @@
+HEART and SOUL sandbox addition, November 6, 2026.
+Target: williamlockwoodjr-rgb/dsh-superagent-prototype, branch prometheus-imaginarium-sandbox, base 23e35ffb9613aeb84c8a7d9326e18eae5ae940f0.
+GitHub write was refused (403); this has NOT been committed or installed in GitHub.
+The archive contains complete changed and new source files. Apply only to the stated base after reviewing any newer work. The patch covers tracked files; copy the three new files too.
+Typecheck and build passed. 1199/1200 tests passed; the Feishu malformed-event health test also fails on the untouched base.
+No service was started. This ensures foundation prompt inclusion, not unbreakable behavioral enforcement.
+See docs/009-heart-soul.md for details.
